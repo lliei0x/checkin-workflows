@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { checkIn } from "./index";
 
 const credentials = { email: "fixture@example.test", password: "fake-password" };
@@ -52,5 +52,23 @@ test("区分登录 HTTP 错误和响应格式异常，不返回原始正文", as
   ] as const) {
     const result = await checkIn(credentials, async () => new Response("private-response", { status }));
     expect(result).toEqual({ status: "failed", code });
+  }
+});
+
+test("登录失败日志只包含脱敏后的响应元数据", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    await checkIn(credentials, async () => new Response("private-response", {
+      status: 403,
+      headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "session=fixture-session" },
+    }));
+    await checkIn(credentials, async () => Response.json({ success: "private-value", data: null }));
+
+    expect(warn.mock.calls).toEqual([
+      [JSON.stringify({ status: 403, contentType: "text/html", jsonParsed: false, successType: "undefined", dataType: "undefined" })],
+      [JSON.stringify({ status: 200, contentType: "application/json", jsonParsed: true, successType: "string", dataType: "null" })],
+    ]);
+  } finally {
+    warn.mockRestore();
   }
 });

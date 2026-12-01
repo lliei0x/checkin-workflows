@@ -21,15 +21,25 @@ export async function checkIn(input: unknown, request: Fetch = fetch): Promise<C
   } catch {
     return { status: "failed", code: "request_failed" };
   }
+  const json: unknown = await login.json().catch(() => undefined);
+  const payload = object(json);
+  const user = object(payload?.data);
+  if (!login.ok || payload?.success !== true || !user) {
+    console.warn(JSON.stringify({
+      status: login.status,
+      contentType: login.headers.get("Content-Type")?.split(";", 1)[0].trim() ?? null,
+      jsonParsed: json !== undefined,
+      successType: jsonFieldType(payload?.success),
+      dataType: jsonFieldType(payload?.data),
+    }));
+  }
   if (!login.ok) {
     if (login.status === 403) return { status: "failed", code: "login_forbidden" };
     if (login.status === 429) return { status: "failed", code: "login_rate_limited" };
     return { status: "failed", code: "login_http_error" };
   }
 
-  const payload = object(await login.json().catch(() => undefined));
   if (payload?.success === false) return { status: "failed", code: "login_rejected" };
-  const user = object(payload?.data);
   if (payload?.success !== true || !user) {
     return { status: "failed", code: "login_invalid_response" };
   }
@@ -65,6 +75,12 @@ export async function checkIn(input: unknown, request: Fetch = fetch): Promise<C
   } catch {
     return { ...result, warning: "balance_unavailable" };
   }
+}
+
+function jsonFieldType(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
 }
 
 function numberValue(value: unknown): number {
