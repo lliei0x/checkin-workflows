@@ -15,24 +15,33 @@ export async function checkIn(input: unknown, request: Fetch = fetch): Promise<C
     login = await request(`${origin}/api/user/login`, {
       ...options(),
       method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
+      headers: {
+        ...headers,
+        Accept: "application/json, text/plain, */*",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+          + "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ username: credentials.email, password: credentials.password }),
     });
   } catch {
     return { status: "failed", code: "request_failed" };
   }
+  const contentType = login.headers.get("Content-Type")?.split(";", 1)[0].trim() ?? null;
+  const isHtml = contentType?.toLowerCase() === "text/html";
   const json: unknown = await login.json().catch(() => undefined);
   const payload = object(json);
   const user = object(payload?.data);
-  if (!login.ok || payload?.success !== true || !user) {
+  if (isHtml || !login.ok || payload?.success !== true || !user) {
     console.warn(JSON.stringify({
       status: login.status,
-      contentType: login.headers.get("Content-Type")?.split(";", 1)[0].trim() ?? null,
+      contentType,
       jsonParsed: json !== undefined,
       successType: jsonFieldType(payload?.success),
       dataType: jsonFieldType(payload?.data),
     }));
   }
+  if (isHtml) return { status: "failed", code: "login_html_response" };
   if (!login.ok) {
     if (login.status === 403) return { status: "failed", code: "login_forbidden" };
     if (login.status === 429) return { status: "failed", code: "login_rate_limited" };

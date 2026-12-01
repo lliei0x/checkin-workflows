@@ -12,6 +12,7 @@ export const messages = {
   login_rate_limited: "登录请求被限流（HTTP 429）",
   login_http_error: "登录接口返回 HTTP 错误",
   login_invalid_response: "登录接口响应格式异常",
+  login_html_response: "登录接口返回 HTML，预期为 JSON",
   checkin_failed: "签到失败",
   request_failed: "网络请求失败或超时",
   platform_failed: "平台模块执行异常",

@@ -9,6 +9,12 @@ test("使用当前登录的 Cookie、用户 ID 和换算比例查询余额", asy
     const path = new URL(url).pathname;
     paths.push(path);
     if (path.endsWith("/login")) {
+      const requestHeaders = new Headers(init?.headers);
+      expect(requestHeaders.get("Accept")).toBe("application/json, text/plain, */*");
+      expect(requestHeaders.get("User-Agent")).toBe(
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+          + "(KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+      );
       expect(JSON.parse(String(init?.body))).toEqual({ username: credentials.email, password: credentials.password });
       const headers = new Headers();
       headers.append("Set-Cookie", "session=fixture-session; Path=/; HttpOnly");
@@ -58,14 +64,15 @@ test("区分登录 HTTP 错误和响应格式异常，不返回原始正文", as
 test("登录失败日志只包含脱敏后的响应元数据", async () => {
   const warn = spyOn(console, "warn").mockImplementation(() => {});
   try {
-    await checkIn(credentials, async () => new Response("private-response", {
-      status: 403,
-      headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": "session=fixture-session" },
+    const result = await checkIn(credentials, async () => new Response("<html>private-response</html>", {
+      status: 200,
+      headers: { "Content-Type": "Text/HTML; charset=utf-8", "Set-Cookie": "session=fixture-session" },
     }));
+    expect(result).toEqual({ status: "failed", code: "login_html_response" });
     await checkIn(credentials, async () => Response.json({ success: "private-value", data: null }));
 
     expect(warn.mock.calls).toEqual([
-      [JSON.stringify({ status: 403, contentType: "text/html", jsonParsed: false, successType: "undefined", dataType: "undefined" })],
+      [JSON.stringify({ status: 200, contentType: "Text/HTML", jsonParsed: false, successType: "undefined", dataType: "undefined" })],
       [JSON.stringify({ status: 200, contentType: "application/json", jsonParsed: true, successType: "string", dataType: "null" })],
     ]);
   } finally {
