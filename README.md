@@ -12,7 +12,7 @@ GitHub Actions is scheduled to run daily at **08:00 Beijing time (UTC+8)**. A ch
 
 ## Run or retry a check-in in Actions
 
-Open **Actions**, select the daily check-in workflow (**每日签到**), then choose **Run workflow** on the default branch.
+In **Actions**, select the daily check-in workflow defined in [checkin.yml](.github/workflows/checkin.yml), then choose **Run workflow** on the default branch.
 
 | Inputs | Accounts to run |
 | --- | --- |
