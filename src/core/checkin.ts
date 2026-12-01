@@ -68,7 +68,7 @@ export function readResult(value: unknown): CheckInResult | undefined {
 }
 
 export async function runTask(
-  task: Task,
+  task: Pick<Task, "platform">,
   secret: string | undefined,
   load = platformEntry,
 ): Promise<CheckInResult> {

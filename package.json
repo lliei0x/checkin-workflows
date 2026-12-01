@@ -5,6 +5,7 @@
   "packageManager": "bun@1.4.5",
   "scripts": {
     "checkin": "bun src/cli.ts",
+    "checkin:local": "bun src/local.ts",
     "validate": "bun src/cli.ts plan",
     "typecheck": "tsc --noEmit"
   },

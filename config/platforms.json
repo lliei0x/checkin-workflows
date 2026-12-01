@@ -6,7 +6,7 @@
     ]
   },
   "agentrouter": {
-    "enabled": true,
+    "enabled": false,
     "accounts": [
       { "id": "main", "enabled": true },
       { "id": "backup", "enabled": true }

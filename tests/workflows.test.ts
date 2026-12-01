@@ -14,6 +14,50 @@ const config = parseConfig({
   agentrouter: { enabled: true, accounts: [{ id: "main", enabled: true }] },
 });
 
+test("仓库的 Actions 配置不调度 AgentRouter", async () => {
+  const workflowConfig = parseConfig(await Bun.file(new URL("../config/platforms.json", import.meta.url)).json());
+  expect(workflowConfig.agentrouter.enabled).toBe(false);
+  expect(selectTasks(workflowConfig).some(task => task.platform === "agentrouter")).toBe(false);
+});
+
+test("本地签到只读取本地凭据，可按全部账号、平台或单账号运行", async () => {
+  const script = `
+    Bun.file = path => {
+      if (!String(path).endsWith("/config/credentials/local.json")) throw new Error("Unexpected config read");
+      return { json: async () => ({ flzt: { main: {} }, agentrouter: {
+        localonly: { account: "fixture@example.test", password: "fixture" }, backup: {} }, missing: { sandbox: {} } }) };
+    };
+    globalThis.fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith("/login")) {
+        const { username, password } = JSON.parse(init.body);
+        return Response.json({ success: username === "fixture@example.test" && password === "fixture", data: {} });
+      }
+      throw new Error("Unexpected request");
+    };
+    await import("./src/local.ts");
+  `;
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, "-e", script, "local", ...args], { stdout: "pipe", stderr: "pipe" });
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    return { lines: stdout.trim().split(/\r?\n/), stderr, exitCode };
+  };
+  const main = "agentrouter/localonly · 登录成功 · 余额查询失败";
+  const backup = "agentrouter/backup · 账号 Secret 格式错误";
+  expect(await run()).toMatchObject({
+    lines: ["flzt/main · 账号 Secret 格式错误", main, backup, "missing/sandbox · 平台模块执行异常"],
+    stderr: expect.stringContaining("无法加载平台 missing 的签到适配器"),
+    exitCode: 1,
+  });
+  expect(await run("agentrouter")).toMatchObject({ lines: [main, backup], exitCode: 1 });
+  expect(await run("agentrouter", "localonly")).toMatchObject({ lines: [main], exitCode: 0 });
+  expect(await run("agentrouter", "main")).toMatchObject({
+    stderr: expect.stringContaining("没有符合条件的账号凭据"), exitCode: 1,
+  });
+});
+
 test("配置直接映射到平台入口和账号矩阵，停用账号不会被调度", async () => {
   expect(selectTasks(config).map(task => task.secret)).toEqual(["CHECKIN_FLZT_MAIN", "CHECKIN_AGENTROUTER_MAIN"]);
   expect(selectTasks(config, "flzt", "main")).toHaveLength(1);
