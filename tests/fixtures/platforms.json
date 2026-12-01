@@ -1,0 +1,8 @@
+{
+  "fixture": {
+    "enabled": true,
+    "accounts": [
+      { "id": "testaccount", "enabled": true }
+    ]
+  }
+}

@@ -1,0 +1,94 @@
+name: 每日签到
+on:
+  schedule:
+    - cron: '0 0 * * *' # 北京时间 08:00
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 平台 ID，留空运行全部已启用平台
+        type: string
+      account:
+        description: 账号 ID，指定时需同时指定平台
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    outputs:
+      has_tasks: ${{ steps.plan.outputs.has_tasks }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - id: plan
+        env:
+          CHECKIN_PLATFORM: ${{ inputs.platform }}
+          CHECKIN_ACCOUNT: ${{ inputs.account }}
+        run: bun run checkin plan "$CHECKIN_PLATFORM" "$CHECKIN_ACCOUNT"
+
+  run:
+    needs: plan
+    if: needs.plan.outputs.has_tasks == 'true'
+    runs-on: ubuntu-latest
+    name: ${{ matrix.platform }}/${{ matrix.account }}
+    timeout-minutes: 5
+    concurrency:
+      group: checkin-${{ matrix.platform }}-${{ matrix.account }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - id: execute
+        env:
+          CHECKIN_CREDENTIALS: ${{ secrets[matrix.secret] }}
+          CHECKIN_PLATFORM: ${{ matrix.platform }}
+          CHECKIN_ACCOUNT: ${{ matrix.account }}
+        run: bun run checkin run "$CHECKIN_PLATFORM" "$CHECKIN_ACCOUNT" .checkin/result.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && (steps.execute.outcome == 'success' || steps.execute.outcome == 'failure') }}
+        with:
+          name: checkin-result-${{ github.run_attempt }}-${{ matrix.platform }}-${{ matrix.account }}
+          path: .checkin/result.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    needs: [plan, run]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.has_tasks == 'true'
+        continue-on-error: true
+        with:
+          pattern: checkin-result-*
+          path: .checkin/results
+      - env:
+          CHECKIN_PLATFORM: ${{ inputs.platform }}
+          CHECKIN_ACCOUNT: ${{ inputs.account }}
+          CHECKIN_JOB_STATUS: ${{ needs.run.result }}
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+        run: bun run checkin report "$CHECKIN_PLATFORM" "$CHECKIN_ACCOUNT" .checkin/results

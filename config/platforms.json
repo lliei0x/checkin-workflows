@@ -1,0 +1,15 @@
+{
+  "flzt": {
+    "enabled": false,
+    "accounts": [
+      { "id": "main", "enabled": true }
+    ]
+  },
+  "agentrouter": {
+    "enabled": true,
+    "accounts": [
+      { "id": "main", "enabled": true },
+      { "id": "backup", "enabled": true }
+    ]
+  }
+}
